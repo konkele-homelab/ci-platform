@@ -16,22 +16,6 @@ on:
         value: ${{ jobs.build.outputs.tags }}
 
     inputs:
-      registry:
-        description: OCI registry hostname
-        required: false
-        type: string
-
-      registry_namespace:
-        description: OCI registry namespace/project
-        required: false
-        type: string
-
-      cache_namespace:
-        description: OCI registry namespace/project for BuildKit cache storage
-        required: false
-        default: ci-cache
-        type: string
-
       image_name:
         description: Registry image path
         required: true
@@ -73,6 +57,12 @@ on:
         default: tcp://buildkitd.buildkit.svc.cluster.local:1234
         type: string
 
+      cache_namespace:
+        description: OCI registry namespace/project for BuildKit cache storage
+        required: false
+        default: ci-cache
+        type: string
+
       build_args:
         description: |
           Build arguments.
@@ -83,24 +73,20 @@ on:
 
       extra_tags:
         description: |
-          Optional additional metadata-action tags.
+          Additional docker/metadata-action tags.
         required: false
         default: ""
         type: string
 
-    secrets:
-      CI_REGISTRY_USERNAME:
-        required: true
-
-      CI_REGISTRY_PASSWORD:
-        required: true
-
 permissions:
+  id-token: write
   contents: read
 
 env:
-  REGISTRY: ${{ inputs.registry || vars.CI_REGISTRY }}
-  REGISTRY_NAMESPACE: ${{ inputs.registry_namespace || vars.CI_REGISTRY_NAMESPACE }}
+  INFISICAL_DOMAIN: https://infisical.lab.konkel.us
+  INFISICAL_IDENTITY_ID: fb9fd2ab-f516-4af2-b934-b863c5b1d2c8
+  INFISICAL_PROJECT_SLUG: ci-platform-mo-y8
+  INFISICAL_ENV_SLUG: prod
 
 jobs:
   build:
@@ -124,37 +110,51 @@ jobs:
       tags: ${{ steps.tags.outputs.tags }}
 
     steps:
+      - name: Fetch secrets from Infisical
+        uses: Infisical/secrets-action@v1.0.9
+        with:
+          method: oidc
+          domain: ${{ env.INFISICAL_DOMAIN }}
+          identity-id: ${{ env.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ env.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ env.INFISICAL_ENV_SLUG }}
+
       - name: Validate registry configuration
         shell: bash
         run: |
           set -euo pipefail
 
-          if [[ -z "${REGISTRY}" ]]; then
-            echo "Registry is not configured."
-            echo "Set inputs.registry or repository variable CI_REGISTRY."
-            exit 1
-          fi
+          required_vars=(
+            CI_REGISTRY
+            CI_REGISTRY_NAMESPACE
+            CI_REGISTRY_USERNAME
+            CI_REGISTRY_PASSWORD
+          )
 
-          if [[ -z "${REGISTRY_NAMESPACE}" ]]; then
-            echo "Registry namespace is not configured."
-            echo "Set inputs.registry_namespace or repository variable CI_REGISTRY_NAMESPACE."
-            exit 1
-          fi
+          for var in "${required_vars[@]}"; do
+            if [[ -z "${!var:-}" ]]; then
+              echo "${var} is not configured in Infisical."
+              exit 1
+            fi
+          done
 
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Verify Build Tools
+        shell: bash
         run: |
+          set -euo pipefail
+
           docker --version
           docker buildx version
 
       - name: Login to OCI Registry
         uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ secrets.CI_REGISTRY_USERNAME }}
-          password: ${{ secrets.CI_REGISTRY_PASSWORD }}
+          registry: ${{ env.CI_REGISTRY }}
+          username: ${{ env.CI_REGISTRY_USERNAME }}
+          password: ${{ env.CI_REGISTRY_PASSWORD }}
 
       - name: Configure Remote BuildKit Builder
         id: builder
@@ -164,9 +164,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          BUILDER="remote-${{ github.run_id }}"
+          BUILDER="remote-${GITHUB_RUN_ID}"
 
-          echo "builder=${BUILDER}" >> "$GITHUB_OUTPUT"
+          echo "builder=${BUILDER}" >> "${GITHUB_OUTPUT}"
 
           docker buildx create \
             --name "${BUILDER}" \
@@ -181,12 +181,11 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: |
-            ${{ env.REGISTRY }}/${{ env.REGISTRY_NAMESPACE }}/${{ inputs.image_name }}
+            ${{ env.CI_REGISTRY }}/${{ env.CI_REGISTRY_NAMESPACE }}/${{ inputs.image_name }}
 
           tags: |
             type=ref,event=branch
             type=ref,event=pr
-
             type=sha,prefix=sha-
 
             type=semver,pattern={{version}}
@@ -215,20 +214,24 @@ jobs:
             echo 'tags<<EOF'
             printf '%s\n' "${{ steps.meta.outputs.tags }}"
             echo EOF
-          } >> "$GITHUB_OUTPUT"
+          } >> "${GITHUB_OUTPUT}"
 
       - name: Export Image References
         id: image
         shell: bash
         env:
-          IMAGE_NAME: ${{ env.REGISTRY }}/${{ env.REGISTRY_NAMESPACE }}/${{ inputs.image_name }}
+          IMAGE_NAME: ${{ env.CI_REGISTRY }}/${{ env.CI_REGISTRY_NAMESPACE }}/${{ inputs.image_name }}
           GENERATED_TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           set -euo pipefail
 
-          SHA_REFERENCE=$(printf '%s\n' "${GENERATED_TAGS}" | grep -F "${IMAGE_NAME}:sha-" | head -n1)
+          SHA_REFERENCE=$(
+            printf '%s\n' "${GENERATED_TAGS}" |
+              grep -F "${IMAGE_NAME}:sha-" |
+              head -n1
+          )
 
-          if [ -z "${SHA_REFERENCE}" ]; then
+          if [[ -z "${SHA_REFERENCE}" ]]; then
             echo "Unable to determine SHA image reference."
             echo
             echo "Generated tags:"
@@ -236,25 +239,8 @@ jobs:
             exit 1
           fi
 
-          echo "image=${IMAGE_NAME}" >> "$GITHUB_OUTPUT"
-          echo "reference=${SHA_REFERENCE}" >> "$GITHUB_OUTPUT"
-
-      - name: Verify SHA Reference Exists
-        shell: bash
-        env:
-          SHA_REFERENCE: ${{ steps.image.outputs.reference }}
-          GENERATED_TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          set -euo pipefail
-
-          if ! printf '%s\n' "${GENERATED_TAGS}" | grep -Fxq "${SHA_REFERENCE}"; then
-            echo "SHA reference was not generated:"
-            echo "  ${SHA_REFERENCE}"
-            echo
-            echo "Generated tags:"
-            printf '%s\n' "${GENERATED_TAGS}"
-            exit 1
-          fi
+          echo "image=${IMAGE_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "reference=${SHA_REFERENCE}" >> "${GITHUB_OUTPUT}"
 
       - name: Build and Push OCI Image
         env:
@@ -267,30 +253,30 @@ jobs:
           TAG_ARGS=()
 
           while IFS= read -r tag; do
-            [[ -z "$tag" ]] && continue
-            TAG_ARGS+=(--tag "$tag")
-          done <<< "$IMAGE_TAGS"
+            [[ -n "${tag}" ]] || continue
+            TAG_ARGS+=(--tag "${tag}")
+          done <<< "${IMAGE_TAGS}"
 
           LABEL_ARGS=()
 
           while IFS= read -r label; do
-            [[ -z "$label" ]] && continue
-            LABEL_ARGS+=(--label "$label")
-          done <<< "$IMAGE_LABELS"
+            [[ -n "${label}" ]] || continue
+            LABEL_ARGS+=(--label "${label}")
+          done <<< "${IMAGE_LABELS}"
 
           BUILD_ARGS=(
-            --build-arg "REGISTRY=${REGISTRY}"
-            --build-arg "REGISTRY_NAMESPACE=${REGISTRY_NAMESPACE}"
+            --build-arg "REGISTRY=${CI_REGISTRY}"
+            --build-arg "REGISTRY_NAMESPACE=${CI_REGISTRY_NAMESPACE}"
           )
 
           while IFS= read -r arg; do
-            [[ -z "$arg" || "$arg" =~ ^# ]] && continue
-            BUILD_ARGS+=(--build-arg "$arg")
+            [[ -z "${arg}" || "${arg}" =~ ^# ]] && continue
+            BUILD_ARGS+=(--build-arg "${arg}")
           done <<< "${{ inputs.build_args }}"
 
-          CACHE_SUFFIX=$(echo "${{ inputs.platforms }}" | tr '/, ' '---')
+          CACHE_SUFFIX=$(printf '%s' "${{ inputs.platforms }}" | tr '/, ' '---')
 
-          CACHE_REF="${REGISTRY}/${{ inputs.cache_namespace }}/${{ inputs.image_name }}:buildcache-${CACHE_SUFFIX}"
+          CACHE_REF="${CI_REGISTRY}/${{ inputs.cache_namespace }}/${{ inputs.image_name }}:buildcache-${CACHE_SUFFIX}"
 
           docker buildx build \
             --builder "${{ steps.builder.outputs.builder }}" \
@@ -299,8 +285,8 @@ jobs:
             "${TAG_ARGS[@]}" \
             "${LABEL_ARGS[@]}" \
             "${BUILD_ARGS[@]}" \
-            --cache-from type=registry,ref="${CACHE_REF}" \
-            --cache-to type=registry,ref="${CACHE_REF}",mode=max \
+            --cache-from "type=registry,ref=${CACHE_REF}" \
+            --cache-to "type=registry,ref=${CACHE_REF},mode=max" \
             --provenance=false \
             --sbom=false \
             --push \

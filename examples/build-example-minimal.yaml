@@ -7,20 +7,15 @@ on:
     tags:
       - "v*.*.*"
 
-permissions:
-  contents: read
-
 jobs:
   build:
     name: Build Container Image
 
-    uses: your-org/ci-platform/.github/workflows/build-container.yaml@v1
+    permissions:
+      contents: read
+      id-token: write
 
-    secrets:
-      CI_REGISTRY_USERNAME: ${{ secrets.CI_REGISTRY_USERNAME }}
-      CI_REGISTRY_PASSWORD: ${{ secrets.CI_REGISTRY_PASSWORD }}
+    uses: your-org/ci-platform/.github/workflows/build-container.yaml@v1
 
     with:
       image_name: example-image
-      dockerfile: Dockerfile
-      runner: ci-build

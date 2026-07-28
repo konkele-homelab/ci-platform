@@ -1,72 +1,50 @@
 # CI Platform
 
-Reusable GitHub Actions workflows and container tooling for standardized CI/CD pipelines.
+Reusable GitHub Actions workflows for standardized container image builds.
 
-This repository provides shared automation for building, testing, validating, and publishing container images across multiple repositories.
-
-The goal is to reduce duplicated CI configuration while providing consistent build workflows, image lifecycle management, validation, and reusable automation patterns.
+The CI Platform centralizes container build automation, image publishing, registry authentication, OCI metadata generation, and BuildKit cache management so that consuming repositories can build images with minimal configuration.
 
 ---
 
-# Overview
+## Features
 
-The CI Platform provides reusable workflows for:
-
-* Building container images
-* Publishing images to container registries
-* Using remote BuildKit builders
-* Generating standardized image metadata
-* Sharing registry-backed build cache
-* Running container runtime validation
-* Validating published OCI images using crane
-
-The platform is designed for:
-
-* GitHub Actions reusable workflows
-* GitHub Actions Runner Controller (ARC)
-* Container registries such as Harbor
-* Docker Buildx
-* Remote BuildKit deployments
+- Reusable GitHub Actions workflow
+- Infisical authentication using GitHub OIDC
+- Centralized registry credential management
+- Remote BuildKit support
+- Multi-platform container builds
+- Registry-backed BuildKit caching
+- Automatic OCI metadata generation
+- Automatic image tagging
+- Standardized image outputs for downstream workflows
 
 ---
 
-# Repository Structure
-
-The repository is organized into a few primary areas:
+## Repository Layout
 
 ```text
 .
 ├── .github/
-│   └── workflows/     # Reusable workflows and automation pipelines
-│
-├── docs/              # Platform documentation and workflow guides
-│
-├── examples/          # Consumer workflow examples
-│
-├── images/            # Supporting container images used by platform workflows
-│   ├── test/          # Platform test application image
-│   └── validation/    # OCI validation runtime image
-│
-└── README.md          # Platform overview
+│   └── workflows/
+│       ├── build-container.yaml
+│       └── test-platform.yaml
+├── examples/
+│   ├── build-example-complete.yaml
+│   └── build-example-minimal.yaml
+├── images/
+│   └── test/
+│       └── Dockerfile
+└── README.md
 ```
-
-The repository intentionally separates:
-
-* workflow implementation
-* documentation
-* consumer examples
-* supporting platform container images
-
-This allows consuming repositories to use the workflows without needing to understand the internal platform implementation.
 
 ---
 
-# Quick Start
+## Quick Start
 
-A consuming repository can build a container image by calling the reusable workflow:
+Build an image using the reusable workflow:
 
 ```yaml
-name: Build Container Image
+name: Build Image
 
 on:
   workflow_dispatch:
@@ -77,119 +55,96 @@ jobs:
 
     with:
       image_name: my-application
-      dockerfile: Dockerfile
-
-    secrets: inherit
 ```
 
-Minimal example:
+No registry credentials need to be provided by the consuming repository.
+
+---
+
+## How It Works
 
 ```text
-examples/build-example-minimal.yaml
+Consumer Repository
+        |
+        v
+build-container.yaml
+        |
+        +--> GitHub OIDC
+        |
+        v
+Infisical
+        |
+        v
+Registry Credentials
+        |
+        v
+Remote BuildKit
+        |
+        v
+OCI Registry
 ```
 
-Advanced configuration:
+The reusable workflow:
+
+1. Authenticates to Infisical using GitHub OIDC.
+2. Retrieves registry configuration and credentials.
+3. Creates a remote BuildKit builder.
+4. Generates OCI metadata and tags.
+5. Builds and pushes the image.
+6. Publishes image references as workflow outputs.
+7. Removes the temporary BuildKit builder.
+
+---
+
+## Workflow Inputs
+
+| Input | Required | Default | Description |
+|---------|----------|----------|-------------|
+| image_name | Yes | — | Image path within the configured registry namespace |
+| runner | No | ci-build | Runner label |
+| container_image | No | ghcr.io/actions/actions-runner:latest | Job container image |
+| platforms | No | linux/amd64 | Target build platforms |
+| dockerfile | No | Dockerfile | Dockerfile location |
+| context | No | . | Build context |
+| buildkit_host | No | tcp://buildkitd.buildkit.svc.cluster.local:1234 | Remote BuildKit endpoint |
+| cache_namespace | No | ci-cache | Registry namespace for BuildKit cache |
+| build_args | No | — | Docker build arguments |
+| extra_tags | No | — | Additional docker/metadata-action tags |
+
+---
+
+## Workflow Outputs
+
+| Output | Description |
+|----------|-------------|
+| image | Fully-qualified image name without a tag |
+| reference | SHA-tagged immutable image reference |
+| tags | Generated image tags |
+
+Example:
 
 ```text
-examples/build-example-complete.yaml
+image:
+harbor.example.com/applications/my-app
+
+reference:
+harbor.example.com/applications/my-app:sha-0123456
 ```
-
----
-
-# CI Workflow Architecture
-
-The platform uses a container image lifecycle pipeline:
-
-```text
-                 Source Repository
-                        |
-                        |
-                        v
-              build-container.yaml
-                        |
-                        |
-                        v
-              Container Registry
-                        |
-             +----------+----------+
-             |                     |
-             v                     v
-  smoke-container.yaml    validate-container.yaml
-       runtime test          OCI validation
-                                   ^
-                                   |
-                         container-validator image
-                                   ^
-                                   |
-                    build-validation-image.yaml
-
-The build workflow creates and publishes application container images.
-
-The validation workflows verify that published images:
-
-* start correctly
-* contain expected content
-* have valid OCI registry metadata
-* can be retrieved and consumed successfully
-
-OCI validation runs inside a dedicated validation runtime image maintained by this repository.
-
----
-
-# Available Workflows
-
-| Workflow | Purpose |
-| --- | --- |
-| build-container.yaml | Build and publish container images |
-| build-validation-image.yaml | Build the OCI validation runtime image |
-| smoke-container.yaml | Verify container startup and runtime behavior |
-| validate-container.yaml | Validate published OCI images using crane |
-| test-platform.yaml | Verify the CI platform itself |
-
----
-
-# Container Build Features
-
-The build workflow provides:
-
-## Build System
-
-* Docker Buildx
-* Remote BuildKit
-* Multi-platform builds
-* Registry-backed cache
-* Build argument support
-* Custom Dockerfile locations
-* Custom build contexts
-
----
-
-## Image Metadata
-
-Generated automatically:
-
-* Image title
-* Source repository
-* Documentation reference
-* Revision
-* Version
-* Creation timestamp
-
-The metadata follows standard container image labeling conventions.
 
 ---
 
 ## Image Tags
 
-Generated automatically:
+The workflow automatically generates:
 
-* Branch tags
-* Pull request tags
-* Commit SHA tags
-* Semantic version tags
-* Latest tags for releases/default branch
+- Branch tags
+- Pull request tags
+- Commit SHA tags
+- Semantic version tags
+- `latest` on the default branch
+- `latest` on version releases
 
-Additional tags can be added with:
+Additional tags can be supplied:
 
 ```yaml
 extra_tags: |
@@ -198,54 +153,9 @@ extra_tags: |
 
 ---
 
-# Required Configuration
+## Build Cache
 
-## GitHub Variables
-
-The calling repository must provide:
-
-| Variable | Description |
-| --- | --- |
-| CI_REGISTRY | Container registry hostname |
-| CI_REGISTRY_NAMESPACE | Registry namespace/project |
-
-Example:
-
-```text
-CI_REGISTRY=harbor.example.com
-CI_REGISTRY_NAMESPACE=applications
-```
-
----
-
-## GitHub Secrets
-
-Required secrets:
-
-| Secret | Description |
-| --- | --- |
-| CI_REGISTRY_USERNAME | Container registry username |
-| CI_REGISTRY_PASSWORD | Container registry password |
-
-Recommended consumer pattern:
-
-```yaml
-secrets: inherit
-```
-
-or explicitly:
-
-```yaml
-secrets:
-  CI_REGISTRY_USERNAME: ${{ secrets.CI_REGISTRY_USERNAME }}
-  CI_REGISTRY_PASSWORD: ${{ secrets.CI_REGISTRY_PASSWORD }}
-```
-
----
-
-# Build Cache
-
-BuildKit cache is stored in the container registry:
+BuildKit cache is stored in the registry:
 
 ```text
 <registry>/<cache_namespace>/<image>:buildcache-<platform>
@@ -259,188 +169,102 @@ harbor.example.com/ci-cache/my-app:buildcache-linux-amd64
 
 Benefits:
 
-* Faster rebuilds
-* Shared cache between runners
-* No dependency on runner-local storage
+- Faster rebuilds
+- Shared cache between runners
+- Works with ephemeral ARC runners
+- No dependency on local runner cache
 
 ---
 
-# Validation Runtime
+## Security Model
 
-The platform maintains a dedicated validation runtime container image.
+The reusable workflow is the trust boundary.
 
-Source:
+Consumer repositories do not need to:
 
-images/validation/Dockerfile
+- Store registry credentials
+- Authenticate to Infisical
+- Manage registry passwords
+- Pass credentials to the workflow
 
-The validation image provides:
+The workflow retrieves registry credentials directly from Infisical using GitHub OIDC.
 
-* POSIX shell execution
-* crane OCI registry tooling
-* container image inspection capabilities
-* a consistent validation environment across runners
+Required Infisical variables:
 
-The image is built by:
+| Variable | Description |
+|-----------|-------------|
+| CI_REGISTRY | Registry hostname |
+| CI_REGISTRY_NAMESPACE | Registry namespace |
+| CI_REGISTRY_USERNAME | Registry username |
+| CI_REGISTRY_PASSWORD | Registry password |
 
-.github/workflows/build-validation-image.yaml
-
-The workflow publishes:
-
-<registry>/<namespace>/container-validator:latest
-
-The reusable validation workflow consumes this image:
-
-validation_image:
-  harbor.example.com/ci/container-validator:latest
-
-Benefits:
-
-* consistent validation environment
-* controlled tooling versions
-* reproducible validation runs
-* reduced dependency on third-party container images
+The recommended trust model restricts the Infisical machine identity using the GitHub Actions `job_workflow_ref` claim.
 
 ---
 
-# Validation Image Lifecycle
+## Examples
 
-The validation runtime image follows the same controlled lifecycle as other platform images.
-
-Changes to:
-
-images/validation/Dockerfile
-
-automatically trigger:
-
-.github/workflows/build-validation-image.yaml
-
-The workflow builds and publishes:
-
-container-validator:latest
-
-Consumers of:
-
-validate-container.yaml
-
-use this image as the execution environment for OCI validation.
-
-The validation image is intentionally maintained separately from application images because it provides CI infrastructure functionality rather than application runtime functionality.
-
----
-
-# Consumer Repository Requirements
-
-Repositories using this platform require:
-
-## Container Build Definition
-
-A standard Dockerfile:
+Minimal example:
 
 ```text
-Dockerfile
+examples/build-example-minimal.yaml
 ```
 
-or a custom location:
-
-```yaml
-dockerfile: containers/app/Dockerfile
-```
-
----
-
-## Registry Access
-
-The workflow requires:
-
-* registry hostname
-* registry namespace
-* push credentials
-
----
-
-## Runner
-
-The default runner is:
+Complete example:
 
 ```text
-ci-build
-```
-
-Override when needed:
-
-```yaml
-runner: custom-runner
+examples/build-example-complete.yaml
 ```
 
 ---
 
-# Development and Testing
+## Platform Testing
 
-The platform includes supporting images and validation workflows used to verify platform behavior.
+The repository includes:
 
-These validate:
-
-* workflow execution
-* image publishing
-* container startup
-* registry access
-* OCI image metadata
-
-The platform test suite uses:
-
+```text
+.github/workflows/test-platform.yaml
 images/test/Dockerfile
+```
 
-to verify the complete container lifecycle.
+The platform test workflow exercises the same reusable workflow used by consumers and validates:
 
-The validation runtime image is tested by:
-
-.github/workflows/build-validation-image.yaml
-
-which ensures the validation environment remains reproducible and available for OCI validation workflows.
+- Infisical authentication
+- Registry authentication
+- Remote BuildKit connectivity
+- Image building
+- Image publishing
+- OCI metadata generation
+- BuildKit cache functionality
 
 ---
 
-# Versioning
+## Design Principles
 
-Consumers should reference released versions.
+### Centralize CI Infrastructure
 
-Recommended:
+Common build functionality belongs in reusable workflows rather than individual repositories.
 
-```yaml
-uses: your-org/ci-platform/.github/workflows/build-container.yaml@v1
-```
+### Keep Secrets Centralized
 
-Pinned release:
+Registry credentials remain in Infisical and are not distributed to consumers.
 
-```yaml
-uses: your-org/ci-platform/.github/workflows/build-container.yaml@v1.0.0
-```
+### Use OIDC Authentication
 
-Avoid consuming:
+GitHub OIDC provides short-lived identity for secure access to Infisical.
 
-```yaml
-@main
-```
+### Keep the Trust Boundary Narrow
 
-for production pipelines.
+Access should be granted to the reusable workflow rather than to every consuming repository.
 
----
+### Prefer Application-Specific Testing
 
-# Documentation
+Runtime validation belongs in application repositories where application requirements are known.
 
-Detailed workflow documentation:
+### Optimize for Ephemeral Runners
 
-```text
-docs/container-build-workflow.md
+Builds should not depend on local runner state. Remote BuildKit and registry-backed caching provide persistence where necessary.
 
-docs/container-validation-workflow.md
+### Minimize Workflow Complexity
 
-Workflow development guidance:
-
-docs/workflow-development.md
-
-Examples:
-
-```text
-examples/
-```
+The platform should standardize common functionality while avoiding unnecessary abstractions.
