@@ -15,7 +15,7 @@ jobs:
       contents: read
       id-token: write
 
-    uses: your-org/ci-platform/.github/workflows/build-container.yaml@v1
+    uses: your-org/ci-platform/.github/workflows/build-container.yaml@v2
 
     with:
       image_name: example-image
