@@ -57,8 +57,14 @@ on:
         default: tcp://buildkitd.buildkit.svc.cluster.local:1234
         type: string
 
+      registry_namespace:
+        description: Registry namespace/project for published images
+        required: false
+        default: ""
+        type: string
+
       cache_namespace:
-        description: OCI registry namespace/project for BuildKit cache storage
+        description: Registry project used to store BuildKit cache images
         required: false
         default: ci-cache
         type: string
@@ -126,7 +132,6 @@ jobs:
 
           required_vars=(
             CI_REGISTRY
-            CI_REGISTRY_NAMESPACE
             CI_REGISTRY_USERNAME
             CI_REGISTRY_PASSWORD
           )
@@ -137,6 +142,28 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Resolve registry namespace
+        id: registry
+        shell: bash
+        env:
+          INPUT_NAMESPACE: ${{ inputs.registry_namespace }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "${INPUT_NAMESPACE}" ]]; then
+            NAMESPACE="${INPUT_NAMESPACE}"
+          else
+            NAMESPACE="${CI_REGISTRY_NAMESPACE:-}"
+          fi
+
+          if [[ -z "${NAMESPACE}" ]]; then
+            echo "No registry namespace configured."
+            echo "Configure CI_REGISTRY_NAMESPACE in Infisical or provide the registry_namespace input."
+            exit 1
+          fi
+
+          echo "namespace=${NAMESPACE}" >> "${GITHUB_OUTPUT}"
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -181,7 +208,7 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: |
-            ${{ env.CI_REGISTRY }}/${{ env.CI_REGISTRY_NAMESPACE }}/${{ inputs.image_name }}
+            ${{ env.CI_REGISTRY }}/${{ steps.registry.outputs.namespace }}/${{ inputs.image_name }}
 
           tags: |
             type=ref,event=branch
@@ -220,7 +247,7 @@ jobs:
         id: image
         shell: bash
         env:
-          IMAGE_NAME: ${{ env.CI_REGISTRY }}/${{ env.CI_REGISTRY_NAMESPACE }}/${{ inputs.image_name }}
+          IMAGE_NAME: ${{ env.CI_REGISTRY }}/${{ steps.registry.outputs.namespace }}/${{ inputs.image_name }}
           GENERATED_TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           set -euo pipefail
@@ -266,7 +293,7 @@ jobs:
 
           BUILD_ARGS=(
             --build-arg "REGISTRY=${CI_REGISTRY}"
-            --build-arg "REGISTRY_NAMESPACE=${CI_REGISTRY_NAMESPACE}"
+            --build-arg "REGISTRY_NAMESPACE=${{ steps.registry.outputs.namespace }}"
           )
 
           while IFS= read -r arg; do

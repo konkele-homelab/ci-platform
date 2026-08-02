@@ -100,7 +100,8 @@ The reusable workflow:
 
 | Input | Required | Default | Description |
 |---------|----------|----------|-------------|
-| image_name | Yes | — | Image path within the configured registry namespace |
+| image_name | Yes | — | Image path within the target registry namespace |
+| registry_namespace | No | Infisical (`CI_REGISTRY_NAMESPACE`) | Registry namespace override for published images |
 | runner | No | ci-build | Runner label |
 | container_image | No | ghcr.io/actions/actions-runner:latest | Job container image |
 | platforms | No | linux/amd64 | Target build platforms |
@@ -188,6 +189,8 @@ Consumer repositories do not need to:
 - Pass credentials to the workflow
 
 The workflow retrieves registry credentials directly from Infisical using GitHub OIDC.
+
+By default, the registry namespace is also retrieved from Infisical (`CI_REGISTRY_NAMESPACE`). Callers may optionally override the namespace using the `registry_namespace` workflow input without changing the registry host or credentials.
 
 Required Infisical variables:
 

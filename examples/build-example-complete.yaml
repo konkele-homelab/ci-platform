@@ -3,7 +3,16 @@ name: Build Container Image
 on:
   workflow_dispatch:
 
+  pull_request:
+
   push:
+    branches:
+      - main
+      - dev
+      - feature/**
+      - release/**
+      - hotfix/**
+
     tags:
       - "v*.*.*"
 
@@ -20,6 +29,12 @@ jobs:
     with:
       # Required image path inside the registry namespace.
       image_name: example-image
+
+      # Optional registry namespace override.
+      #
+      # If omitted, the namespace configured in Infisical
+      # (CI_REGISTRY_NAMESPACE) is used.
+      registry_namespace: example-project
 
       # BuildKit cache namespace.
       #
@@ -57,13 +72,12 @@ jobs:
 
       # Additional docker/metadata-action tags.
       #
-      # Built-in tags are generated automatically for:
-      # - branch
-      # - pull request
-      # - commit SHA
-      # - semantic versions
-      # - latest on main
-      # - latest on version tags
+      # Built-in tags are generated automatically:
+      # - dev (pushes to the dev branch)
+      # - main (pushes to the main branch)
+      # - sha-<commit> (every build)
+      # - semantic version (Git tags)
+      # - latest (optional, if enabled)
       extra_tags: |
         type=raw,value=example
         type=raw,value=build-${{ github.run_number }}
