@@ -83,6 +83,7 @@ jobs:
           required_vars=(
             RENOVATE_TOKEN
             RENOVATE_REPOSITORIES
+            CI_REGISTRY
           )
 
           for var in "${required_vars[@]}"; do
@@ -98,5 +99,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
+          export RENOVATE_INTERNAL_HOST_ACCESS=block
+
+          export RENOVATE_HOST_RULES="$(
+            printf '[{"matchHost":"%s","allowInternal":true}]' \
+              "${CI_REGISTRY}"
+          )"
 
           renovate
