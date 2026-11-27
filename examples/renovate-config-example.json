@@ -1,0 +1,14 @@
+{
+  "extends": [
+    "github>konkele-homelab/ci-platform//renovate/renovate.json"
+  ],
+
+  "packageRules": [
+    {
+      "matchPackageNames": [
+        "actions-runner-controller"
+      ],
+      "groupName": "actions-runner-controller"
+    }
+  ]
+}
