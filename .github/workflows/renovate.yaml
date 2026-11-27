@@ -1,0 +1,102 @@
+name: Renovate
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: Runner label
+        required: false
+        default: ci-build
+        type: string
+
+      container_image:
+        description: Renovate container image
+        required: false
+        default: ghcr.io/renovatebot/renovate:latest
+        type: string
+
+      infisical_domain:
+        description: Infisical server endpoint
+        required: false
+        default: https://infisical.lab.konkel.us
+        type: string
+
+      infisical_identity_id:
+        description: Infisical machine identity
+        required: false
+        default: fb9fd2ab-f516-4af2-b934-b863c5b1d2c8
+        type: string
+
+      infisical_project_slug:
+        description: Infisical project
+        required: false
+        default: ci-platform-mo-y8
+        type: string
+
+      infisical_env_slug:
+        description: Infisical environment
+        required: false
+        default: prod
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  renovate:
+    name: Renovate
+
+    timeout-minutes: 30
+
+    concurrency:
+      group: renovate-${{ github.repository }}
+      cancel-in-progress: false
+
+    runs-on:
+      - ${{ inputs.runner }}
+
+    container:
+      image: ${{ inputs.container_image }}
+
+    env:
+      RENOVATE_PLATFORM: github
+      RENOVATE_REPOSITORIES: ${{ github.repository }}
+
+    steps:
+      - name: Fetch secrets from Infisical
+        uses: Infisical/secrets-action@v1.0.9
+        with:
+          method: oidc
+          domain: ${{ inputs.infisical_domain }}
+          identity-id: ${{ inputs.infisical_identity_id }}
+          project-slug: ${{ inputs.infisical_project_slug }}
+          env-slug: ${{ inputs.infisical_env_slug }}
+
+      - name: Validate configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          required_vars=(
+            RENOVATE_TOKEN
+            RENOVATE_REPOSITORIES
+          )
+
+          for var in "${required_vars[@]}"; do
+            if [[ -z "${!var:-}" ]]; then
+              echo "${var} is not configured."
+              exit 1
+            fi
+          done
+
+      - name: Run Renovate
+        env:
+          LOG_LEVEL: info
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          renovate

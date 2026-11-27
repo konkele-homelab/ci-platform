@@ -84,15 +84,33 @@ on:
         default: ""
         type: string
 
+      infisical_domain:
+        description: Infisical server endpoint
+        required: false
+        default: https://infisical.lab.konkel.us
+        type: string
+
+      infisical_identity_id:
+        description: Infisical machine identity
+        required: false
+        default: fb9fd2ab-f516-4af2-b934-b863c5b1d2c8
+        type: string
+
+      infisical_project_slug:
+        description: Infisical project
+        required: false
+        default: ci-platform-mo-y8
+        type: string
+
+      infisical_env_slug:
+        description: Infisical environment
+        required: false
+        default: prod
+        type: string
+
 permissions:
   id-token: write
   contents: read
-
-env:
-  INFISICAL_DOMAIN: https://infisical.lab.konkel.us
-  INFISICAL_IDENTITY_ID: fb9fd2ab-f516-4af2-b934-b863c5b1d2c8
-  INFISICAL_PROJECT_SLUG: ci-platform-mo-y8
-  INFISICAL_ENV_SLUG: prod
 
 jobs:
   build:
@@ -120,10 +138,10 @@ jobs:
         uses: Infisical/secrets-action@v1.0.9
         with:
           method: oidc
-          domain: ${{ env.INFISICAL_DOMAIN }}
-          identity-id: ${{ env.INFISICAL_IDENTITY_ID }}
-          project-slug: ${{ env.INFISICAL_PROJECT_SLUG }}
-          env-slug: ${{ env.INFISICAL_ENV_SLUG }}
+          domain: ${{ inputs.infisical_domain }}
+          identity-id: ${{ inputs.infisical_identity_id }}
+          project-slug: ${{ inputs.infisical_project_slug }}
+          env-slug: ${{ inputs.infisical_env_slug }}
 
       - name: Validate registry configuration
         shell: bash
@@ -191,7 +209,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          BUILDER="remote-${GITHUB_RUN_ID}"
+          BUILDER="remote-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 
           echo "builder=${BUILDER}" >> "${GITHUB_OUTPUT}"
 
