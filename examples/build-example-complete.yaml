@@ -43,7 +43,7 @@ jobs:
       cache_namespace: ci-cache
 
       # GitHub Actions runner label.
-      runner: ci-build
+      runner: runner
 
       # Container used for the GitHub Actions job.
       container_image: ghcr.io/actions/actions-runner:latest

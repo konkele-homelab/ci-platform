@@ -24,7 +24,7 @@ jobs:
       image_name: ci-platform-test-image
       dockerfile: images/test/Dockerfile
       context: images/test
-      runner: ci-build
+      runner: runner
 
       extra_tags: |
         type=raw,value=test

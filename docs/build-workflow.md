@@ -113,7 +113,7 @@ with:
 | Input | Required | Default | Description |
 |---------|----------|----------|-------------|
 | `image_name` | Yes | — | Image path inside the registry namespace |
-| `runner` | No | `ci-build` | GitHub Actions runner label |
+| `runner` | No | `runner` | GitHub Actions runner label |
 | `container_image` | No | `ghcr.io/actions/actions-runner:latest` | Container used by the job |
 | `platforms` | No | `linux/amd64` | Target build platforms |
 | `dockerfile` | No | `Dockerfile` | Dockerfile path |

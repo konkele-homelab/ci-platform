@@ -71,7 +71,7 @@ jobs:
     uses: konkele-homelab/ci-platform/.github/workflows/renovate.yaml@main
 
     with:
-      runner: ci-build
+      runner: runner
 ```
 
 The reusable workflow automatically configures Renovate to operate against the calling repository.
@@ -100,7 +100,7 @@ jobs:
 
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
-| `runner` | No | `ci-build` | GitHub Actions runner label |
+| `runner` | No | `runner` | GitHub Actions runner label |
 | `container_image` | No | `ghcr.io/renovatebot/renovate:latest` | Renovate container image |
 | `infisical_domain` | No | `https://infisical.lab.konkel.us` | Infisical server endpoint |
 | `infisical_identity_id` | No | `fb9fd2ab-f516-4af2-b934-b863c5b1d2c8` | Infisical machine identity |

@@ -6,7 +6,7 @@ on:
       runner:
         description: Runner label
         required: false
-        default: ci-build
+        default: runner
         type: string
 
       container_image:
