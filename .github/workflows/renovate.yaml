@@ -45,12 +45,6 @@ on:
         default: info
         type: string
 
-      test_auth:
-        description: Test GitHub App authentication without running Renovate
-        required: false
-        default: false
-        type: boolean
-
 permissions:
   contents: write
   pull-requests: write
@@ -106,11 +100,8 @@ jobs:
             CLIENT_ID
             PRIVATE_KEY
             RENOVATE_REPOSITORIES
+            CI_REGISTRY
           )
-
-          if [[ "${{ inputs.test_auth }}" != "true" ]]; then
-            required_vars+=(CI_REGISTRY)
-          fi
 
           for var in "${required_vars[@]}"; do
             if [[ -z "${!var:-}" ]]; then
@@ -128,38 +119,7 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
 
-      - name: Test GitHub App Authentication
-        if: inputs.test_auth
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: |
-          set -euo pipefail
-
-          echo "Testing GitHub App authentication..."
-
-          curl --fail-with-body --silent --show-error \
-            --header "Authorization: Bearer ${GH_TOKEN}" \
-            --header "Accept: application/vnd.github+json" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/installation/repositories" \
-            > /dev/null
-
-          echo "GitHub App installation access: OK"
-
-          echo "Testing GitHub Checks API..."
-
-          curl --fail-with-body --silent --show-error \
-            --header "Authorization: Bearer ${GH_TOKEN}" \
-            --header "Accept: application/vnd.github+json" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs" \
-            > /dev/null
-
-          echo "GitHub Checks API access: OK"
-
       - name: Run Renovate
-        if: ${{ !inputs.test_auth }}
         env:
           LOG_LEVEL: ${{ inputs.log_level }}
           RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
