@@ -24,7 +24,7 @@ on:
       infisical_identity_id:
         description: Infisical machine identity
         required: false
-        default: fb9fd2ab-f516-4af2-b934-b863c5b1d2c8
+        default: 83aad021-cd0f-4676-b9ad-cd693319e8be
         type: string
 
       infisical_project_slug:
@@ -81,13 +81,24 @@ jobs:
           project-slug: ${{ inputs.infisical_project_slug }}
           env-slug: ${{ inputs.infisical_env_slug }}
 
+      - name: Fetch Renovate GitHub App credentials
+        uses: Infisical/secrets-action@v1.0.9
+        with:
+          method: oidc
+          domain: ${{ inputs.infisical_domain }}
+          identity-id: ${{ inputs.infisical_identity_id }}
+          project-slug: ${{ inputs.infisical_project_slug }}
+          env-slug: ${{ inputs.infisical_env_slug }}
+          secret-path: /renovate
+
       - name: Validate configuration
         shell: bash
         run: |
           set -euo pipefail
 
           required_vars=(
-            RENOVATE_TOKEN
+            CLIENT_ID
+            PRIVATE_KEY
             RENOVATE_REPOSITORIES
             CI_REGISTRY
           )
@@ -99,9 +110,19 @@ jobs:
             fi
           done
 
+      - name: Generate Renovate GitHub App Token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ env.CLIENT_ID }}
+          private-key: ${{ env.PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+
       - name: Run Renovate
         env:
           LOG_LEVEL: ${{ inputs.log_level }}
+          RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
         shell: bash
         run: |
           set -euo pipefail
