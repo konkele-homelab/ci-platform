@@ -108,6 +108,12 @@ on:
         default: prod
         type: string
 
+      log_level:
+        description: Build output verbosity (info or debug)
+        required: false
+        default: info
+        type: string
+
 permissions:
   id-token: write
   contents: read
@@ -291,6 +297,7 @@ jobs:
         env:
           IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
           IMAGE_LABELS: ${{ steps.meta.outputs.labels }}
+          BUILDKIT_PROGRESS: ${{ inputs.log_level == 'debug' && 'plain' || 'auto' }}
         shell: bash
         run: |
           set -euo pipefail

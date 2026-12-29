@@ -39,6 +39,12 @@ on:
         default: prod
         type: string
 
+      log_level:
+        description: Renovate logging level
+        required: false
+        default: info
+        type: string
+
 permissions:
   contents: write
   pull-requests: write
@@ -95,7 +101,7 @@ jobs:
 
       - name: Run Renovate
         env:
-          LOG_LEVEL: info
+          LOG_LEVEL: ${{ inputs.log_level }}
         shell: bash
         run: |
           set -euo pipefail
