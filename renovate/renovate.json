@@ -13,6 +13,9 @@
 
   "prConcurrentLimit": 10,
 
+  "automergeType": "pr",
+  "platformAutomerge": false,
+
   "packageRules": [
     {
       "matchManagers": [
