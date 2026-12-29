@@ -24,7 +24,7 @@ on:
       infisical_identity_id:
         description: Infisical machine identity
         required: false
-        default: fb9fd2ab-f516-4af2-b934-b863c5b1d2c8
+        default: 83aad021-cd0f-4676-b9ad-cd693319e8be
         type: string
 
       infisical_project_slug:
